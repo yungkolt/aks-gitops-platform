@@ -2,7 +2,7 @@
 
 A private Azure Kubernetes Service platform built entirely with Terraform inside a hub-spoke network. A small Python API is delivered to the cluster through GitOps with Flux, reads its secret from Key Vault using workload identity, and is monitored with Prometheus and Grafana. Every infrastructure change ships through a pull request: GitHub Actions posts a Terraform plan on the PR and applies it on merge, authenticating to Azure with OIDC so no credentials are stored in GitHub.
 
-> Status: **Phase 0 (bootstrap)** complete. See [Roadmap](#roadmap).
+> Status: **Phase 0 (bootstrap)** complete, **Phase 1 (network)** in progress. See [Roadmap](#roadmap).
 
 ## Architecture
 
@@ -32,6 +32,7 @@ Each tradeoff is written up in [docs/DECISIONS.md](docs/DECISIONS.md). Highlight
 - Separate plan and apply identities, federated to GitHub with OIDC (no client secrets)
 - Terraform state in Entra ID–authenticated storage with shared keys disabled
 - Budget and state live in a bootstrap stack so `terraform destroy` on the lab never removes them
+- Hub-spoke network with an NSG on every subnet and private endpoints reachable only on 443 from known subnets
 
 ## Repo layout
 
@@ -62,7 +63,7 @@ This is run as a lab: bring it up for a session, then `terraform destroy`. State
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Budget, remote state, OIDC identities, PR plan workflow | Done |
-| 1 | Hub-spoke network, NSGs, private DNS, Tailscale jump VM | Planned |
+| 1 | Hub-spoke network, NSGs, private DNS, Tailscale jump VM | In progress |
 | 2 | Private AKS, Azure CNI Overlay + Cilium, Entra RBAC, ACR, Key Vault, Flux | Planned |
 | 3 | FastAPI app, image pipeline with Trivy, Helm chart, GitOps delivery | Planned |
 | 4 | kube-prometheus-stack, dashboards, alerts, postmortem | Planned |

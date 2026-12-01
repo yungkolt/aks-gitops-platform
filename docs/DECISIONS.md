@@ -60,3 +60,25 @@ The `dev` GitHub environment is restricted to the `main` branch, so only merged 
 **Decision.** `register-providers.sh` registers every resource provider once per subscription. Both stacks set `resource_provider_registrations = "none"`.
 
 **Why.** The azurerm provider's automatic registration needs write access at subscription scope, which the Reader-only plan identity does not have. `azurerm_resource_provider_registration` fails on providers that are already registered, which most are on an existing subscription, so a script that checks first is simpler.
+
+---
+
+## ADR-006: Hub-spoke network with a fixed address plan
+
+**Context.** The cluster API is private, so something inside Azure has to be the way in. Shared services (that entry point, later a firewall or VPN gateway) should not live in the same VNet as the workload they protect.
+
+**Decision.** Two VNets peered both ways:
+
+| VNet | Range | Subnet | Range | Purpose |
+|---|---|---|---|---|
+| hub | 10.0.0.0/16 | snet-jumpbox | 10.0.1.0/27 | Jump VM, Tailscale subnet router |
+| spoke | 10.1.0.0/16 | snet-aks-nodes | 10.1.0.0/22 | AKS node pool |
+| spoke | | snet-private-endpoints | 10.1.4.0/27 | Key Vault (and later others) |
+
+`10.0.0.0/24` in the hub is left free for `AzureFirewallSubnet` and `GatewaySubnet` if they are added later. Pods use Azure CNI Overlay and take addresses from a separate overlay range, so the node subnet only needs one IP per node and `/22` is generous.
+
+Every subnet has its own NSG. The private endpoint subnet accepts only TCP 443 from the node and jump box subnets and denies other VNet traffic; `private_endpoint_network_policies` is enabled, otherwise Azure ignores NSG rules on private endpoints. The jump box subnet allows nothing in from the internet, because Tailscale only needs outbound connectivity.
+
+Private DNS zones are created once in the network module and linked to both VNets, so the jump VM and the cluster resolve the same private addresses.
+
+**Tradeoffs.** No firewall in the hub: Azure Firewall Basic costs more per month than the whole lab budget. Egress from the spoke goes directly out through the AKS load balancer instead of being inspected. Peering has `allow_forwarded_traffic = false` because the Tailscale router SNATs to its own address; adding a firewall later means adding route tables and turning forwarding on. NSG flow logs are also left off to stay within budget.
