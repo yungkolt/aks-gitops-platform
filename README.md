@@ -67,4 +67,3 @@ This is run as a lab: bring it up for a session, then `terraform destroy`. State
 | 3 | FastAPI app, image pipeline with Trivy, Helm chart, GitOps delivery | Planned |
 | 4 | kube-prometheus-stack, dashboards, alerts, postmortem | Planned |
 | 5 | Network policy, Azure Policy, hardening, demo | Planned |
-| 6 | Hybrid: Arc-connected homelab cluster on the same GitOps tree | Planned |
