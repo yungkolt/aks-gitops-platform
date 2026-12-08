@@ -28,7 +28,7 @@ variable "kubernetes_version" {
 variable "node_vm_size" {
   description = "VM size for the AKS node pool."
   type        = string
-  default     = "Standard_D2ads_v5"
+  default     = "Standard_D2ds_v4"
 }
 
 # The next two are per-operator, so they are not in dev.tfvars. CI reads them
