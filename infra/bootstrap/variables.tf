@@ -32,6 +32,18 @@ variable "github_repo" {
   default     = "aks-gitops-platform"
 }
 
+variable "github_owner_id" {
+  description = "Numeric ID of the GitHub owner: gh api users/<owner> -q .id"
+  type        = string
+  default     = "82412865"
+}
+
+variable "github_repo_id" {
+  description = "Numeric ID of the repository: gh api repos/<owner>/<repo> -q .id"
+  type        = string
+  default     = "1443866230"
+}
+
 variable "github_environment" {
   description = "GitHub environment that gates applies. Must match the environment used in terraform.yml."
   type        = string

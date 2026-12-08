@@ -9,7 +9,10 @@
 #           assignment admin grant constrained to a fixed list of roles.
 # ---------------------------------------------------------------------------
 locals {
-  github_repo_path = "${var.github_owner}/${var.github_repo}"
+  # GitHub's immutable subject format pins the numeric owner and repo IDs, so
+  # a renamed or re-created repo with the same name cannot match these
+  # credentials. See docs/DECISIONS.md (ADR-004).
+  github_repo_path = "${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}"
 
   github_identities = {
     plan = {
@@ -65,6 +68,17 @@ resource "azurerm_role_assignment" "plan_state_reader" {
   skip_service_principal_aad_check = true
 }
 
+# Refreshing an azurerm_kubernetes_cluster calls listClusterUserCredential,
+# an action Reader does not include. This role allows only that call. With
+# local accounts disabled, the kubeconfig it returns grants no access to the
+# cluster by itself: Kubernetes permissions still come from Azure RBAC.
+resource "azurerm_role_assignment" "plan_aks_user" {
+  scope                            = data.azurerm_subscription.current.id
+  role_definition_name             = "Azure Kubernetes Service Cluster User Role"
+  principal_id                     = azuread_service_principal.github["plan"].object_id
+  skip_service_principal_aad_check = true
+}
+
 # --- apply identity --------------------------------------------------------
 
 resource "azurerm_role_assignment" "apply_contributor" {
@@ -89,7 +103,9 @@ data "azurerm_role_definition" "assignable" {
 }
 
 locals {
-  assignable_role_guids = join(", ", [for r in data.azurerm_role_definition.assignable : r.role_definition_id])
+  # role_definition_id is the full resource path
+  # (/subscriptions/.../roleDefinitions/<guid>); GuidEquals needs the bare GUID.
+  assignable_role_guids = join(", ", [for r in data.azurerm_role_definition.assignable : basename(r.role_definition_id)])
 
   # ABAC condition: the apply identity may create or delete role assignments
   # only when the role is one of var.assignable_roles.
