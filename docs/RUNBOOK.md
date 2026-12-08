@@ -140,5 +140,6 @@ The budget, state and identities live in bootstrap and are not affected by `dest
 | `exec: executable kubelogin not found` | kubelogin not installed or not on `PATH` | See Prerequisites |
 | Plan fails: `listClusterUserCredential ... does not have authorization` | Bootstrap applied before the plan identity got the AKS Cluster User role | Re-apply `infra/bootstrap` |
 | `Invalid value for variable ... api_server_authorized_ip_ranges` | `AKS_API_ALLOWED_CIDRS` unset or not a JSON list | Set it as shown in Phase 0, step 3 |
-| `ephemeral OS disk ... not supported` / quota errors | VM size lacks a temp disk or the family has no quota in the region | Pick another size via `node_vm_size`, or request quota |
+| `ErrCode_InsufficientVCPUQuota ... remaining 0 for family ...` | The subscription has no quota for that VM family in the region (new pay-as-you-go subscriptions often have 0 for some families) | `az vm list-usage --location westus3 -o table`; pick a size from a family with quota via `node_vm_size`, or request an increase in the portal (Quotas) |
+| `ephemeral OS disk ... not supported` | VM size has no cache/temp disk, or `node_os_disk_size_gb` is larger than it | Pick a size with a temp disk (the `d` in `D2ds`), or lower the disk size |
 | No plan comment on a PR from a fork | Forks do not receive OIDC tokens | Expected; push the branch to this repo instead |

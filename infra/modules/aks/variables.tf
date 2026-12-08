@@ -30,17 +30,20 @@ variable "kubernetes_version" {
 }
 
 variable "node_vm_size" {
-  # D2ads_v5: 2 vCPU, 8 GiB, and a 75 GiB local temp disk, which is what
-  # lets the OS disk be ephemeral (no managed disk to pay for).
-  description = "VM size for the node pool. Must have a temp disk larger than node_os_disk_size_gb."
+  # D2ds_v4: 2 vCPU, 8 GiB, a 50 GiB cache disk and a 75 GiB temp disk, which
+  # is what lets the OS disk be ephemeral (no managed disk to pay for).
+  # New pay-as-you-go subscriptions can have 0 quota for whole VM families
+  # (here: all of v5 in westus3). Check before changing:
+  #   az vm list-usage --location <region> -o table
+  description = "VM size for the node pool. Must support ephemeral OS disks and have quota in the region."
   type        = string
-  default     = "Standard_D2ads_v5"
+  default     = "Standard_D2ds_v4"
 }
 
 variable "node_os_disk_size_gb" {
-  description = "Ephemeral OS disk size. Must fit in the VM's temp disk."
+  description = "Ephemeral OS disk size. Must fit in the VM's cache (or temp) disk."
   type        = number
-  default     = 64
+  default     = 48
 }
 
 variable "node_min_count" {
