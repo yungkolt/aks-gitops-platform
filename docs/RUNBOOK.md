@@ -4,10 +4,19 @@ How to bring the platform up, tear it down, and debug it.
 
 ## Prerequisites
 
-- Azure CLI 2.60+, Terraform 1.9+, GitHub CLI (`gh`), logged in to the right account
+- Azure CLI 2.60+, Terraform 1.9+, GitHub CLI (`gh`), kubectl, kubelogin, Helm, Flux CLI, logged in to the right account
 - An Azure subscription where you are **Owner** (bootstrap creates role assignments)
 - Permission to create app registrations in Entra ID (the default for most tenants)
 - This repository on GitHub
+
+On Arch:
+
+```bash
+sudo pacman -S --needed terraform azure-cli github-cli kubectl helm
+yay -S flux-bin
+az aks install-cli --install-location ~/.local/bin/kubectl-az \
+  --kubelogin-install-location ~/.local/bin/kubelogin   # kubelogin for Entra auth
+```
 
 ```bash
 az login
@@ -55,6 +64,13 @@ gh api -X POST repos/{owner}/{repo}/environments/dev/deployment-branch-policies 
   -f name=main -f type=branch
 ```
 
+Then the two per-operator inputs the dev stack needs (JSON lists):
+
+```bash
+gh variable set AKS_API_ALLOWED_CIDRS --body "[\"$(curl -s https://api.ipify.org)/32\"]"
+gh variable set AKS_ADMIN_OBJECT_IDS  --body "[\"$(az ad signed-in-user show --query id -o tsv)\"]"
+```
+
 These are repository **variables**, not secrets. Nothing secret is stored in GitHub.
 
 Then, in **Settings → Branches**, protect `main`: require a pull request and require the `fmt, validate, checkov` and `plan` checks to pass.
@@ -70,6 +86,31 @@ gh pr create --fill
 ```
 
 **Done when:** the PR shows a `Terraform plan: dev succeeded` comment planning one resource group. Merge it and the `apply` job creates the group.
+
+## Phase 1: network and cluster
+
+For local runs, create the gitignored per-operator file once:
+
+```bash
+cd infra/envs/dev
+cp operator.auto.tfvars.example operator.auto.tfvars   # fill in IP and object ID
+```
+
+Open a PR with the Phase 1 code; the plan should show the VNet, subnet, NSG, the control-plane identity and its role assignment, the cluster, and your admin role assignment. Merge to apply (about 5–8 minutes), then:
+
+```bash
+eval "$(terraform -chdir=infra/envs/dev output -raw kubeconfig_command)"
+kubectl get nodes -o wide          # first call opens an Entra device/browser login
+kubectl get pods -n kube-system    # cilium-*, coredns-*, konnectivity-agent-*
+```
+
+**Done when:** `kubectl get nodes` shows one `Ready` node and `kubectl auth whoami` shows your Entra user.
+
+Things worth poking at:
+
+- `kubectl get pods -A -o wide`: pod IPs are `192.168.x.x` (overlay), node IPs are `10.10.0.x` (VNet).
+- `az aks show -g rg-aksplat-dev -n aks-aksplat-dev --query apiServerAccessProfile`: the allowlist.
+- From another network (phone hotspot), `kubectl get nodes` times out. That is the allowlist working.
 
 ## Every session
 
@@ -94,4 +135,10 @@ The budget, state and identities live in bootstrap and are not affected by `dest
 | `Key based authentication is not permitted` | Backend not using Entra ID | Ensure `use_azuread_auth = true` in `backend.hcl` and `ARM_USE_AZUREAD=true` |
 | `MissingSubscriptionRegistration` | Provider not registered | Rerun `register-providers.sh` |
 | Apply fails creating a role assignment | Role not in `assignable_roles` | Add it to the bootstrap variable and re-apply bootstrap |
+| `kubectl` hangs or times out | Your public IP changed and is no longer in the allowlist | Update `AKS_API_ALLOWED_CIDRS` (and `operator.auto.tfvars`), then re-apply |
+| `Forbidden ... User "<you>" cannot list resource` | Admin role assignment missing or still propagating | Check `AKS_ADMIN_OBJECT_IDS`; wait a few minutes |
+| `exec: executable kubelogin not found` | kubelogin not installed or not on `PATH` | See Prerequisites |
+| Plan fails: `listClusterUserCredential ... does not have authorization` | Bootstrap applied before the plan identity got the AKS Cluster User role | Re-apply `infra/bootstrap` |
+| `Invalid value for variable ... api_server_authorized_ip_ranges` | `AKS_API_ALLOWED_CIDRS` unset or not a JSON list | Set it as shown in Phase 0, step 3 |
+| `ephemeral OS disk ... not supported` / quota errors | VM size lacks a temp disk or the family has no quota in the region | Pick another size via `node_vm_size`, or request quota |
 | No plan comment on a PR from a fork | Forks do not receive OIDC tokens | Expected; push the branch to this repo instead |

@@ -6,9 +6,9 @@ One entry per tradeoff. Each records the context, what was chosen, and what was 
 
 ## ADR-001: Terraform for Azure, Flux for the cluster
 
-**Context.** The cluster's API server is private. A CI runner on the internet cannot reach it, so anything that needs `kubectl apply` from CI would require a self-hosted runner inside the VNet or opening the API.
+**Context.** The cluster's API server accepts only allowlisted IPs (originally: is private). A CI runner on the internet cannot reach it, so anything that needs `kubectl apply` from CI would require a self-hosted runner inside the VNet or opening the API.
 
-**Decision.** Terraform owns every Azure resource, including the AKS cluster and the Flux extension (both managed through the ARM API, which is public). Flux runs inside the cluster and pulls desired state from `gitops/`. Terraform never manages Kubernetes objects.
+**Decision.** Terraform owns every Azure resource, including the AKS cluster and the Flux extension (both managed through the ARM API, not the Kubernetes API). Flux runs inside the cluster and pulls desired state from `gitops/`. Terraform never manages Kubernetes objects.
 
 **Tradeoffs.** Two tools and two reconciliation loops. In exchange, nothing needs inbound access to the cluster, and the two tools never fight over the same resource.
 
@@ -62,3 +62,21 @@ The `dev` GitHub environment is restricted to the `main` branch, so only merged 
 **Decision.** `register-providers.sh` registers every resource provider once per subscription. Both stacks set `resource_provider_registrations = "none"`.
 
 **Why.** The azurerm provider's automatic registration needs write access at subscription scope, which the Reader-only plan identity does not have. `azurerm_resource_provider_registration` fails on providers that are already registered, which most are on an existing subscription, so a script that checks first is simpler.
+
+---
+
+## ADR-006: Public API with an IP allowlist; hybrid phase cut
+
+**Context.** The original design had a private API server reached through a hub VNet jump VM running Tailscale, plus a final phase joining a homelab cluster through Azure Arc. That is a lot of networking to build and debug before any workload runs, and the jump VM costs money every session.
+
+**Decision.** One VNet, no hub. The AKS API server keeps its public endpoint but:
+
+- `authorized_ip_ranges` admits only the operator's IP. The variable rejects an empty list, because AKS treats empty as "open to everyone."
+- `local_account_disabled = true`: there is no static admin kubeconfig. Every request is an Entra ID token, checked against Azure RBAC.
+- CI never talks to the Kubernetes API (ADR-001), so GitHub runner IPs are not on the allowlist.
+
+The Arc/homelab phase is dropped for now. `gitops/` stays cluster-agnostic so a second cluster can be added later.
+
+**Tradeoffs.** The API endpoint is discoverable on the internet, though unreachable from any other IP. A home IP that changes locks the operator out until the allowlist is updated (one variable). Private cluster, private endpoints and Azure Policy move to Phase 5 as hardening, where the before/after is easy to show.
+
+**Consequence for the plan identity.** Refreshing a cluster calls `listClusterUserCredential`, which Reader does not include, so bootstrap also grants the plan identity *Azure Kubernetes Service Cluster User Role*. With local accounts disabled, the kubeconfig it returns grants nothing by itself.

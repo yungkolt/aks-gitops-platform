@@ -17,6 +17,9 @@ terraform.rc
 # Bootstrap inputs can contain personal details (email for budget alerts)
 infra/bootstrap/terraform.tfvars
 
+# Per-operator inputs (home IP, object ID)
+*.auto.tfvars
+
 # Python
 __pycache__/
 *.py[cod]

@@ -1,8 +1,8 @@
 # aks-gitops-platform
 
-A private Azure Kubernetes Service platform built entirely with Terraform inside a hub-spoke network. A small Python API is delivered to the cluster through GitOps with Flux, reads its secret from Key Vault using workload identity, and is monitored with Prometheus and Grafana. Every infrastructure change ships through a pull request: GitHub Actions posts a Terraform plan on the PR and applies it on merge, authenticating to Azure with OIDC so no credentials are stored in GitHub.
+An Azure Kubernetes Service platform built entirely with Terraform. A small Python API is delivered to the cluster through GitOps with Flux, reads its secret from Key Vault using workload identity, and is monitored with Prometheus and Grafana. Every infrastructure change ships through a pull request: GitHub Actions posts a Terraform plan on the PR and applies it on merge, authenticating to Azure with OIDC so no credentials are stored in GitHub.
 
-> Status: **Phase 0 (bootstrap)** complete. See [Roadmap](#roadmap).
+> Status: **Phase 1 (network and cluster)** in progress. See [Roadmap](#roadmap).
 
 ## Architecture
 
@@ -12,18 +12,16 @@ GitHub ────────────────────────�
   Repo: infra/, app/, gitops/ (desired state)  ◄── Flux pulls (outbound) │
                                                                           │
 Azure subscription (Terraform) ──────────────────────────────────────────┤
-  Hub VNet:   jump VM + Tailscale subnet router  ◄── laptop (kubectl)    │
-     │ peering                                                            │
-  Spoke VNet: private AKS (no public API)                                │
-                ├─ app (FastAPI, Helm)                                    │
-                ├─ Prometheus / Grafana                                   │
-                └─ Flux                                                   │
-              private endpoint ── Key Vault (RBAC mode)                   │
+  VNet: AKS (API allowlisted to operator IP, Entra ID auth only)         │
+          ├─ app (FastAPI, Helm)            ◄── laptop: kubectl+kubelogin │
+          ├─ Prometheus / Grafana                                         │
+          └─ Flux                                                         │
+        Key Vault (RBAC mode) ◄── app via workload identity               │
   Shared: Terraform state storage · ACR · Log Analytics                  │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-Nothing calls into the private cluster. Flux runs inside it and pulls desired state from this repo, so CI never needs network access to the Kubernetes API. Full detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+CI never calls the Kubernetes API. Flux runs inside the cluster and pulls desired state from this repo, so the API server only needs to accept the operator's own IP. Full detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Key decisions
 
@@ -32,6 +30,7 @@ Each tradeoff is written up in [docs/DECISIONS.md](docs/DECISIONS.md). Highlight
 - Separate plan and apply identities, federated to GitHub with OIDC (no client secrets)
 - Terraform state in Entra ID–authenticated storage with shared keys disabled
 - Budget and state live in a bootstrap stack so `terraform destroy` on the lab never removes them
+- Public API restricted to an IP allowlist with Entra-only auth, instead of a private cluster and jump box
 
 ## Repo layout
 
@@ -62,9 +61,10 @@ This is run as a lab: bring it up for a session, then `terraform destroy`. State
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Budget, remote state, OIDC identities, PR plan workflow | Done |
-| 1 | Hub-spoke network, NSGs, private DNS, Tailscale jump VM | Planned |
-| 2 | Private AKS, Azure CNI Overlay + Cilium, Entra RBAC, ACR, Key Vault, Flux | Planned |
-| 3 | FastAPI app, image pipeline with Trivy, Helm chart, GitOps delivery | Planned |
+| 1 | VNet, AKS (CNI Overlay + Cilium, Entra RBAC, workload identity, API allowlist) | In progress |
+| 2 | Flux via the AKS extension, `gitops/` layout, Key Vault | Planned |
+| 3 | FastAPI app, ACR, image pipeline with Trivy, Helm chart, GitOps delivery | Planned |
 | 4 | kube-prometheus-stack, dashboards, alerts, postmortem | Planned |
-| 5 | Network policy, Azure Policy, hardening, demo | Planned |
-| 6 | Hybrid: Arc-connected homelab cluster on the same GitOps tree | Planned |
+| 5 | Network policy, Azure Policy, private endpoints, hardening, demo | Planned |
+
+A hybrid phase (an Arc-connected homelab cluster on the same GitOps tree) was cut to keep the scope on the cloud platform; see ADR-006. The `gitops/` layout is kept cluster-agnostic so it can be added later.

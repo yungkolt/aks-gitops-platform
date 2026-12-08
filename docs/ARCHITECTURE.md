@@ -2,7 +2,7 @@
 
 ## Goals
 
-- A private AKS cluster with no public API endpoint
+- An AKS cluster whose API accepts only the operator's IP and Entra ID identities
 - Every Azure resource defined in Terraform, every change through a pull request
 - Workloads delivered by GitOps, so CI never needs network access to the cluster
 - No long-lived credentials: OIDC for CI, workload identity for pods
@@ -16,11 +16,9 @@
 | Delivery | Flux (AKS GitOps extension) | Pulls `gitops/` from GitHub and reconciles the cluster |
 | Identity | Entra app registrations (plan, apply) | OIDC-federated CI identities with least privilege |
 | Identity | Workload identity | Pods exchange a service account token for an Entra token |
-| Network | Hub VNet | Jump VM running Tailscale as a subnet router; room for a firewall |
-| Network | Spoke VNet | AKS node subnet and private endpoint subnet |
-| Network | Private DNS zones | Resolve private endpoints for Key Vault and the AKS API from both VNets |
-| Compute | Private AKS | Free tier, one system node, Azure CNI Overlay with Cilium |
-| Data | Key Vault (RBAC mode) | App secret, reached over a private endpoint |
+| Network | VNet | Node subnet with an NSG; pods use an overlay range outside the VNet |
+| Compute | AKS | Free tier, 1–2 autoscaled nodes, Azure CNI Overlay with Cilium, API allowlist |
+| Data | Key Vault (RBAC mode) | App secret, read with workload identity |
 | Data | ACR (Basic) | Container images; kubelet identity has AcrPull |
 | Observability | kube-prometheus-stack | Prometheus, Grafana, Alertmanager |
 | Observability | Container Insights + Azure Monitor | Node health alert by email |
@@ -31,11 +29,20 @@
 ```
  PR from branch ──► plan identity   (Reader, read-only state)
  merge to main  ──► apply identity  (Contributor + constrained RBAC admin)
- laptop         ──► Tailscale ──► hub jump VM ──► private AKS API
+ laptop (allowlisted IP) ──► Entra ID login (kubelogin) ──► AKS API
  Flux (in cluster) ──► github.com (outbound only)
- app pod ──► workload identity ──► Key Vault private endpoint
+ app pod ──► workload identity ──► Key Vault
 ```
 
 ## Request path: merge to running pod
 
 Filled in during Phase 3.
+
+## Address plan
+
+| Range | Used for |
+|---|---|
+| `10.10.0.0/16` | VNet |
+| `10.10.0.0/24` | AKS nodes |
+| `192.168.0.0/16` | Pod overlay (not routable in the VNet) |
+| `172.16.0.0/16` | Kubernetes services; DNS at `172.16.0.10` |

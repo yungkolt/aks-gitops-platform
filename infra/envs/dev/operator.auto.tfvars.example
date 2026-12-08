@@ -1,0 +1,8 @@
+# Copy to operator.auto.tfvars (gitignored). Terraform loads *.auto.tfvars
+# automatically, so local runs pick these up without extra flags.
+#
+#   curl -s https://api.ipify.org                       -> your public IP
+#   az ad signed-in-user show --query id -o tsv         -> your object ID
+
+api_server_authorized_ip_ranges = ["203.0.113.10/32"]
+cluster_admin_object_ids        = ["00000000-0000-0000-0000-000000000000"]
