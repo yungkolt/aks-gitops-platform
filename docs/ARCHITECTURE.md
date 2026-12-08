@@ -26,20 +26,6 @@
 | Observability | Container Insights + Azure Monitor | Node health alert by email |
 | State | Storage account (bootstrap) | Terraform state, Entra ID auth only |
 
-## Network
-
-```
- hub   10.0.0.0/16                       spoke 10.1.0.0/16
- ┌──────────────────────────┐  peering  ┌───────────────────────────────┐
- │ 10.0.0.0/24  reserved    │◄─────────►│ 10.1.0.0/22  snet-aks-nodes    │
- │ 10.0.1.0/27  snet-jumpbox│           │ 10.1.4.0/27  snet-private-     │
- │   jump VM + Tailscale    │           │              endpoints         │
- └──────────────────────────┘           └───────────────────────────────┘
-        private DNS zones linked to both VNets
-```
-
-Address plan and NSG rules are explained in [ADR-006](DECISIONS.md#adr-006-hub-spoke-network-with-a-fixed-address-plan).
-
 ## Trust boundaries
 
 ```

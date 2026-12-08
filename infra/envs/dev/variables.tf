@@ -18,13 +18,3 @@ variable "tags" {
   type        = map(string)
   default     = {}
 }
-
-variable "hub_address_space" {
-  description = "Address space of the hub VNet."
-  type        = string
-}
-
-variable "spoke_address_space" {
-  description = "Address space of the spoke VNet."
-  type        = string
-}
