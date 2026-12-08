@@ -89,7 +89,7 @@ The budget, state and identities live in bootstrap and are not affected by `dest
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `AADSTS70021: No matching federated identity record` | Subject mismatch: workflow ran outside a PR or outside the `dev` environment, or repo was renamed | Check `github_owner`/`github_repo` in bootstrap and the job's `environment:` |
+| `AADSTS70021` / `AADSTS700213: No matching federated identity record` (often after `init` seems to hang for minutes while it retries) | Subject mismatch: the error prints the subject GitHub sent. Workflow ran outside a PR or the `dev` environment, or owner/repo name or ID differs | Compare with `gh api repos/{owner}/{repo}/actions/oidc/customization/sub`; fix `github_owner(_id)`/`github_repo(_id)` in bootstrap and re-apply |
 | `AuthorizationPermissionMismatch` on `terraform init` | Missing Storage Blob Data role, or role assignment still propagating | Wait 2–5 minutes after bootstrap; check role assignments on the state account |
 | `Key based authentication is not permitted` | Backend not using Entra ID | Ensure `use_azuread_auth = true` in `backend.hcl` and `ARM_USE_AZUREAD=true` |
 | `MissingSubscriptionRegistration` | Provider not registered | Rerun `register-providers.sh` |

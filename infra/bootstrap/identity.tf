@@ -9,7 +9,10 @@
 #           assignment admin grant constrained to a fixed list of roles.
 # ---------------------------------------------------------------------------
 locals {
-  github_repo_path = "${var.github_owner}/${var.github_repo}"
+  # GitHub's immutable subject format pins the numeric owner and repo IDs, so
+  # a renamed or re-created repo with the same name cannot match these
+  # credentials. See docs/DECISIONS.md (ADR-004).
+  github_repo_path = "${var.github_owner}@${var.github_owner_id}/${var.github_repo}@${var.github_repo_id}"
 
   github_identities = {
     plan = {

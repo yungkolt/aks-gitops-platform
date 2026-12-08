@@ -6,4 +6,6 @@ budget_contact_emails = ["you@example.com"]
 # location           = "westus3"
 # github_owner       = "yungkolt"
 # github_repo        = "aks-gitops-platform"
+# github_owner_id    = "82412865"     # gh api users/<owner> -q .id
+# github_repo_id     = "1443866230"   # gh api repos/<owner>/<repo> -q .id
 # budget_amount      = 25

@@ -44,8 +44,10 @@ One entry per tradeoff. Each records the context, what was chosen, and what was 
 
 | Identity | Federated subject | Azure roles |
 |---|---|---|
-| plan | `repo:<owner>/<repo>:pull_request` | Reader (subscription), Storage Blob Data Reader (state) |
-| apply | `repo:<owner>/<repo>:environment:dev` | Contributor, Storage Blob Data Contributor (state), Role Based Access Control Administrator **constrained to a role list** |
+| plan | `repo:<owner>@<owner_id>/<repo>@<repo_id>:pull_request` | Reader (subscription), Storage Blob Data Reader (state) |
+| apply | `repo:<owner>@<owner_id>/<repo>@<repo_id>:environment:dev` | Contributor, Storage Blob Data Contributor (state), Role Based Access Control Administrator **constrained to a role list** |
+
+Subjects use GitHub's immutable format, with numeric owner and repo IDs alongside the names (`gh api repos/<owner>/<repo>/actions/oidc/customization/sub` shows the prefix). A name-only subject would also match a different repository created later under the same name.
 
 The `dev` GitHub environment is restricted to the `main` branch, so only merged code can mint an apply token. No client secrets exist anywhere.
 
