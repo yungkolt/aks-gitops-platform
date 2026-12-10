@@ -114,7 +114,7 @@ Things worth poking at:
 
 ## Phase 2: Flux and Key Vault
 
-Open a PR with the Phase 2 code. The new resources in the plan are the Key Vault, your *Secrets Officer* role assignment on it, the `flux` extension and the `platform` Flux configuration. If the lab is up, the node subnet also shows an in-place update (the Key Vault service endpoint); if it is down, everything shows as created (13 resources). Merge to apply. The extension adds a few minutes after the cluster is ready.
+Open a PR with the Phase 2 code. The new resources in the plan are the Key Vault, your *Secrets Officer* role assignment on it, the `flux` extension and the `platform` Flux configuration. If the lab is up, the node subnet also shows an in-place update (the Key Vault service endpoint); if it is down, everything shows as created (13 resources). Merge to apply. The extension and the Flux configuration take 15–20 minutes on top of the cluster; the apply job just waits on them, so a long run is not a hang.
 
 Check from Azure first; this works without `kubectl`:
 
@@ -145,7 +145,7 @@ az keyvault secret show --vault-name "$KV" --name app-greeting --query value -o 
 Things worth poking at:
 
 - Change `replicaCount` in `gitops/apps/podinfo/helmrelease.yaml`, merge, and watch `kubectl get pods -n demo -w`. No pipeline ran; Flux saw the commit.
-- `kubectl -n demo scale deploy/podinfo --replicas=0`: Helm reverts drift on the next reconcile (or run `flux reconcile helmrelease podinfo -n flux-system`).
+- `kubectl -n demo scale deploy/podinfo --replicas=0`: the HelmRelease has drift detection enabled, so helm-controller compares the live objects with the release and puts the replicas back on the next reconcile (every 10 minutes, or now with `flux reconcile helmrelease podinfo -n flux-system`). Without `driftDetection`, the scale would stay.
 - From another network, `az keyvault secret show` fails with `ForbiddenByFirewall`, even though your identity has the role. Network and identity are separate checks.
 - After a destroy: `az keyvault list-deleted -o table` shows the vault waiting to be recovered.
 
