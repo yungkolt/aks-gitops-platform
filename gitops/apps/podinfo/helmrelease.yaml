@@ -5,6 +5,9 @@ metadata:
   namespace: flux-system
 spec:
   interval: 10m
+  # Without releaseName, Flux names the release <targetNamespace>-<name>
+  # (demo-podinfo), and the chart names the Service and Deployment after it.
+  releaseName: podinfo
   targetNamespace: demo
   # Helm keeps its release record next to the workload, not in flux-system.
   storageNamespace: demo
@@ -17,6 +20,10 @@ spec:
         kind: HelmRepository
         name: podinfo
       interval: 1h
+  # Off by default: without it, a reconcile with no new commit or chart is a
+  # no-op and hand edits to the release's objects (kubectl scale) stay.
+  driftDetection:
+    mode: enabled
   install:
     remediation:
       retries: 3
