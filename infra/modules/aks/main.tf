@@ -27,7 +27,7 @@ resource "azurerm_kubernetes_cluster" "this" {
   # checkov:skip=CKV_AZURE_117:Platform-managed disk encryption is sufficient for a lab
   # checkov:skip=CKV_AZURE_227:Encryption at host needs a subscription feature flag; out of scope
   # checkov:skip=CKV_AZURE_232:Single node pool runs both system and user workloads to save cost
-  # checkov:skip=CKV_AZURE_172:Secrets Store CSI driver is not used yet (Phase 2 decides)
+  # checkov:skip=CKV_AZURE_172:Secrets Store CSI driver not used; the app reads Key Vault directly with workload identity (ADR-008)
   name                = "aks-${var.name_suffix}"
   resource_group_name = var.resource_group_name
   location            = var.location

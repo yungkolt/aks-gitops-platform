@@ -14,7 +14,15 @@ terraform {
 }
 
 provider "azurerm" {
-  features {}
+  features {
+    key_vault {
+      # The vault has purge protection, so destroy only soft-deletes it, and
+      # the next apply recovers it with its secrets. Stated explicitly so
+      # nobody flips these expecting a clean slate. See ADR-008.
+      purge_soft_delete_on_destroy    = false
+      recover_soft_deleted_key_vaults = true
+    }
+  }
 
   # subscription_id is read from ARM_SUBSCRIPTION_ID so the same code runs
   # locally and in CI without editing.

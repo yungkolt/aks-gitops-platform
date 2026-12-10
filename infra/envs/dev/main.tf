@@ -3,6 +3,11 @@ data "azurerm_client_config" "current" {}
 locals {
   name_suffix = "${var.project}-${var.environment}"
 
+  # Key Vault names are global. A suffix derived from the subscription keeps
+  # the name the same every session, which is what lets a destroyed vault be
+  # recovered on the next apply (see modules/keyvault).
+  global_suffix = substr(sha1(data.azurerm_client_config.current.subscription_id), 0, 6)
+
   tags = merge(
     {
       project     = "aks-gitops-platform"
@@ -48,7 +53,31 @@ module "aks" {
   tags = local.tags
 }
 
+# --- Phase 2: GitOps and secrets ------------------------------------------
+
+module "flux" {
+  source = "../../modules/flux"
+
+  cluster_id = module.aks.cluster_id
+  git_url    = var.gitops_repo_url
+  git_branch = var.gitops_branch
+}
+
+module "keyvault" {
+  source = "../../modules/keyvault"
+
+  name                = "kv-${local.name_suffix}-${local.global_suffix}"
+  resource_group_name = azurerm_resource_group.platform.name
+  location            = azurerm_resource_group.platform.location
+  tenant_id           = data.azurerm_client_config.current.tenant_id
+
+  allowed_ip_ranges          = var.api_server_authorized_ip_ranges
+  allowed_subnet_ids         = [module.network.aks_nodes_subnet_id]
+  secrets_officer_object_ids = var.cluster_admin_object_ids
+
+  tags = local.tags
+}
+
 # Wired in later phases:
-#   Phase 2: module "keyvault", Flux extension
-#   Phase 3: module "acr"
+#   Phase 3: module "acr", app workload identity
 #   Phase 4: module "monitoring"

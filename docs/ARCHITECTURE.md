@@ -18,7 +18,7 @@
 | Identity | Workload identity | Pods exchange a service account token for an Entra token |
 | Network | VNet | Node subnet with an NSG; pods use an overlay range outside the VNet |
 | Compute | AKS | Free tier, 1–2 autoscaled nodes, Azure CNI Overlay with Cilium, API allowlist |
-| Data | Key Vault (RBAC mode) | App secret, read with workload identity |
+| Data | Key Vault (RBAC mode) | App secret, read with workload identity; firewall admits operator IPs and the node subnet |
 | Data | ACR (Basic) | Container images; kubelet identity has AcrPull |
 | Observability | kube-prometheus-stack | Prometheus, Grafana, Alertmanager |
 | Observability | Container Insights + Azure Monitor | Node health alert by email |
@@ -33,6 +33,18 @@
  Flux (in cluster) ──► github.com (outbound only)
  app pod ──► workload identity ──► Key Vault
 ```
+
+## GitOps layout
+
+Flux is the AKS `microsoft.flux` extension, created by Terraform along with a single Flux configuration named `platform`:
+
+```
+GitRepository  platform        github.com/yungkolt/aks-gitops-platform @ main, every 60s
+  Kustomization infrastructure  ./gitops/infrastructure   namespaces (monitoring in Phase 4)
+  Kustomization apps            ./gitops/apps             depends on infrastructure
+```
+
+Multi-tenancy is enforced, so `HelmRepository` and `HelmRelease` objects live in `flux-system` and install into their workload's namespace with `targetNamespace`. Details in [gitops/README.md](../gitops/README.md).
 
 ## Request path: merge to running pod
 

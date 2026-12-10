@@ -112,6 +112,43 @@ Things worth poking at:
 - `az aks show -g rg-aksplat-dev -n aks-aksplat-dev --query apiServerAccessProfile`: the allowlist.
 - From another network (phone hotspot), `kubectl get nodes` times out. That is the allowlist working.
 
+## Phase 2: Flux and Key Vault
+
+Open a PR with the Phase 2 code. The new resources in the plan are the Key Vault, your *Secrets Officer* role assignment on it, the `flux` extension and the `platform` Flux configuration. If the lab is up, the node subnet also shows an in-place update (the Key Vault service endpoint); if it is down, everything shows as created (13 resources). Merge to apply. The extension adds a few minutes after the cluster is ready.
+
+Check from Azure first; this works without `kubectl`:
+
+```bash
+eval "$(terraform -chdir=infra/envs/dev output -raw flux_status_command)"
+```
+
+`complianceState` goes from `Pending` to `Compliant` once both Kustomizations have applied. Then from the cluster:
+
+```bash
+flux get sources git -A               # platform: Ready, "stored artifact for revision main@sha1:..."
+flux get kustomizations -A            # infrastructure, then apps: Ready
+flux get helmreleases -A              # podinfo: Ready
+kubectl get pods -n demo              # podinfo-...  Running
+kubectl -n demo port-forward svc/podinfo 9898:9898   # then open http://localhost:9898
+```
+
+Key Vault: set a secret by hand. It survives `terraform destroy` (ADR-008), so this is once, not every session.
+
+```bash
+KV=$(terraform -chdir=infra/envs/dev output -raw key_vault_name)
+az keyvault secret set --vault-name "$KV" --name app-greeting --value "hello from key vault"
+az keyvault secret show --vault-name "$KV" --name app-greeting --query value -o tsv
+```
+
+**Done when:** the Flux configuration is `Compliant`, podinfo answers on the port-forward, and you can read the secret back.
+
+Things worth poking at:
+
+- Change `replicaCount` in `gitops/apps/podinfo/helmrelease.yaml`, merge, and watch `kubectl get pods -n demo -w`. No pipeline ran; Flux saw the commit.
+- `kubectl -n demo scale deploy/podinfo --replicas=0`: Helm reverts drift on the next reconcile (or run `flux reconcile helmrelease podinfo -n flux-system`).
+- From another network, `az keyvault secret show` fails with `ForbiddenByFirewall`, even though your identity has the role. Network and identity are separate checks.
+- After a destroy: `az keyvault list-deleted -o table` shows the vault waiting to be recovered.
+
 ## Every session
 
 ```bash
@@ -142,4 +179,8 @@ The budget, state and identities live in bootstrap and are not affected by `dest
 | `Invalid value for variable ... api_server_authorized_ip_ranges` | `AKS_API_ALLOWED_CIDRS` unset or not a JSON list | Set it as shown in Phase 0, step 3 |
 | `ErrCode_InsufficientVCPUQuota ... remaining 0 for family ...` | The subscription has no quota for that VM family in the region (new pay-as-you-go subscriptions often have 0 for some families) | `az vm list-usage --location westus3 -o table`; pick a size from a family with quota via `node_vm_size`, or request an increase in the portal (Quotas) |
 | `ephemeral OS disk ... not supported` | VM size has no cache/temp disk, or `node_os_disk_size_gb` is larger than it | Pick a size with a temp disk (the `d` in `D2ds`), or lower the disk size |
+| `VaultAlreadyExists` or `ConflictError ... in a deleted but recoverable state` on apply | The vault name is held by a soft-deleted vault, and the provider is not recovering it | Check `recover_soft_deleted_key_vaults = true` in `envs/dev/versions.tf`, or `az keyvault recover -n <name>` and re-apply |
+| `ForbiddenByFirewall` from `az keyvault ...` | Your IP is not in the vault firewall (same list as the API allowlist) | Update `AKS_API_ALLOWED_CIDRS` / `operator.auto.tfvars` and re-apply |
+| Flux configuration stuck `Pending` or `NonCompliant` | A Kustomization or HelmRelease failed | `flux get kustomizations -A` and `flux get helmreleases -A` show the message; `kubectl -n flux-system logs deploy/kustomize-controller` for more |
+| `cross-namespace references are not allowed` | A HelmRelease points at a source in another namespace (multi-tenancy) | Put the source and the release in `flux-system`; use `targetNamespace` (see `gitops/README.md`) |
 | No plan comment on a PR from a fork | Forks do not receive OIDC tokens | Expected; push the branch to this repo instead |

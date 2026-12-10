@@ -2,7 +2,7 @@
 
 An Azure Kubernetes Service platform built entirely with Terraform. A small Python API is delivered to the cluster through GitOps with Flux, reads its secret from Key Vault using workload identity, and is monitored with Prometheus and Grafana. Every infrastructure change ships through a pull request: GitHub Actions posts a Terraform plan on the PR and applies it on merge, authenticating to Azure with OIDC so no credentials are stored in GitHub.
 
-> Status: **Phase 1 (network and cluster)** in progress. See [Roadmap](#roadmap).
+> Status: **Phase 2 (Flux and Key Vault)** in progress. See [Roadmap](#roadmap).
 
 ## Architecture
 
@@ -31,17 +31,19 @@ Each tradeoff is written up in [docs/DECISIONS.md](docs/DECISIONS.md). Highlight
 - Terraform state in Entra ID–authenticated storage with shared keys disabled
 - Budget and state live in a bootstrap stack so `terraform destroy` on the lab never removes them
 - Public API restricted to an IP allowlist with Entra-only auth, instead of a private cluster and jump box
+- Flux installed and configured as an ARM resource, so Terraform never calls the Kubernetes API
+- Key Vault with purge protection: destroyed with the lab, recovered with its secrets on the next apply
 
 ## Repo layout
 
 ```
 infra/
   bootstrap/      one-time: budget, state storage, GitHub OIDC identities
-  modules/        network, aks, acr, keyvault, monitoring
+  modules/        network, aks, flux, keyvault, acr, monitoring
   envs/dev/       root module wiring the modules together
 app/              FastAPI service, Dockerfile, tests
 charts/app/       Helm chart for the service
-gitops/           Flux Kustomizations, HelmReleases and values
+gitops/           Flux desired state: infrastructure/ then apps/
 .github/workflows terraform.yml (infra), app.yml (image)
 docs/             ARCHITECTURE, DECISIONS, RUNBOOK, screenshots
 ```
@@ -61,8 +63,8 @@ This is run as a lab: bring it up for a session, then `terraform destroy`. State
 | Phase | Scope | Status |
 |---|---|---|
 | 0 | Budget, remote state, OIDC identities, PR plan workflow | Done |
-| 1 | VNet, AKS (CNI Overlay + Cilium, Entra RBAC, workload identity, API allowlist) | In progress |
-| 2 | Flux via the AKS extension, `gitops/` layout, Key Vault | Planned |
+| 1 | VNet, AKS (CNI Overlay + Cilium, Entra RBAC, workload identity, API allowlist) | Done |
+| 2 | Flux via the AKS extension, `gitops/` layout, Key Vault | In progress |
 | 3 | FastAPI app, ACR, image pipeline with Trivy, Helm chart, GitOps delivery | Planned |
 | 4 | kube-prometheus-stack, dashboards, alerts, postmortem | Planned |
 | 5 | Network policy, Azure Policy, private endpoints, hardening, demo | Planned |

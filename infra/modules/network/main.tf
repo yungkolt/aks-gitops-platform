@@ -16,6 +16,12 @@ resource "azurerm_subnet" "aks_nodes" {
   resource_group_name  = var.resource_group_name
   virtual_network_name = azurerm_virtual_network.this.name
   address_prefixes     = [var.aks_nodes_subnet_prefix]
+
+  # Traffic from the nodes to Key Vault leaves the VNet tagged with this
+  # subnet's identity, so the vault firewall can admit "this subnet" instead
+  # of the cluster's outbound public IP (which changes every session).
+  # Phase 5 replaces this with a private endpoint.
+  service_endpoints = ["Microsoft.KeyVault"]
 }
 
 # Subnet-level NSG. The default rules already allow VNet and load balancer

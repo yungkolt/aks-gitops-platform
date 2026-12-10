@@ -1,0 +1,7 @@
+# Smoke test for the delivery path (Git -> Flux -> Helm -> pods).
+# Replaced by the real app in Phase 3.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - helmrepository.yaml
+  - helmrelease.yaml
