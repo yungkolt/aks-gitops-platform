@@ -80,3 +80,31 @@ The Arc/homelab phase is dropped for now. `gitops/` stays cluster-agnostic so a 
 **Tradeoffs.** The API endpoint is discoverable on the internet, though unreachable from any other IP. A home IP that changes locks the operator out until the allowlist is updated (one variable). Private cluster, private endpoints and Azure Policy move to Phase 5 as hardening, where the before/after is easy to show.
 
 **Consequence for the plan identity.** Refreshing a cluster calls `listClusterUserCredential`, which Reader does not include, so bootstrap also grants the plan identity *Azure Kubernetes Service Cluster User Role*. With local accounts disabled, the kubeconfig it returns grants nothing by itself.
+
+---
+
+## ADR-007: Flux through the AKS GitOps extension, configured by Terraform
+
+**Context.** Flux can be installed with `flux bootstrap` (which needs the Kubernetes API and commits its own manifests to the repo), with Helm, or as the AKS `microsoft.flux` cluster extension.
+
+**Decision.** The extension, plus an `azurerm_kubernetes_flux_configuration` holding one `GitRepository` (this repo, `main`, public HTTPS) and two `Kustomization`s: `infrastructure` and `apps`, with `apps` depending on `infrastructure`. Both prune.
+
+**Why.** Extensions and Flux configurations are ARM resources, so the apply identity creates them without touching the API server (ADR-001, ADR-006). Microsoft patches the controllers on the Stable release train. Destroying and recreating the lab needs no bootstrap step: the first apply brings Flux up and Flux brings up the rest.
+
+**Multi-tenancy.** `multiTenancy.enforce` is left on (the default). Flux refuses cross-namespace source references and reconciles as the `flux-applier` service account. The cost is a convention: Flux objects live in `flux-system` and install into their own namespace with `targetNamespace` (see `gitops/README.md`). Turning it off would be simpler, but it is the setting a shared cluster would need, and the convention costs one line per release.
+
+**Tradeoffs.** The Flux version is whatever the extension ships, not the latest upstream. The `Kustomization` objects are defined in Terraform, so changing a path or interval is an infrastructure PR rather than a GitOps commit. Their content under `gitops/` is not.
+
+---
+
+## ADR-008: Key Vault in RBAC mode, kept across teardowns, read directly by the app
+
+**Decision.**
+
+- **RBAC authorization**, not access policies. Operators get *Key Vault Secrets Officer*; each workload will get *Key Vault Secrets User* on its own identity (Phase 3). Both roles are already in the apply identity's `assignable_roles`.
+- **Secret values never pass through Terraform.** The operator sets them with `az keyvault secret set`. Terraform-managed secrets would put values in state and make the plan identity's refresh read them.
+- **Purge protection on, 7-day soft delete, and recovery on create.** `terraform destroy` soft-deletes the vault; the next apply recovers it, secrets included. The name is derived from the subscription ID so it is the same every session. A vault left deleted for more than 7 days is purged by Azure, and its secrets must be set again.
+- **Firewall deny by default**, admitting the operator's IPs (the same list as the API allowlist) and the AKS node subnet through a `Microsoft.KeyVault` service endpoint. CI only uses the management plane, which the firewall does not cover.
+- **The app reads secrets with the Azure SDK and workload identity**, instead of the Secrets Store CSI driver add-on or External Secrets. No Kubernetes `Secret` object or mounted file exists, and there is one fewer controller to run. The cost is that the app has to know it is talking to Key Vault.
+
+**Tradeoffs.** Purge protection cannot be turned off, and the soft-delete period cannot be changed after creation. A name or region change needs a new name, because the old one is held for 7 days. The vault keeps a public endpoint; Phase 5 replaces the service endpoint and IP rules with a private endpoint.

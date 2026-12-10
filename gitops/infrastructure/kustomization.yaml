@@ -1,0 +1,6 @@
+# Reconciled by the "infrastructure" Flux Kustomization (infra/modules/flux).
+# Cluster-wide pieces that apps depend on. Phase 4 adds the monitoring stack.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespaces.yaml
